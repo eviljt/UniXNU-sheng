@@ -362,6 +362,37 @@ jobs:
             ${{ steps.refs.outputs.work_dir }}/runtime/inputs.json
           key: ${{ steps.seed-key.outputs.key }}-${{ inputs.os }}-${{ steps.refs.outputs.effective_page }}
 
+      - name: userdata root image
+        if: inputs.os == 'macos' && inputs.ram == '8gb'
+        working-directory: UniXNU
+        env:
+          UNIXNU_DATA_GIB: ${{ inputs.data_size_gib }}
+          UNIXNU_UNIQUE_CHIP_ID: ${{ steps.seed-key.outputs.seed }}
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          sys.path.insert(0, 'scripts')
+          from unixnu.cli import parser
+          from unixnu.config import Context
+          ctx = Context(parser().parse_args(['build', 'userdata', '-D', '../device', '--os', 'macos-27']))
+          objects = []
+          for window in ctx.board['userdata']['windows']:
+              name = window['name']
+              objects += ['--object', f'{name}.vroot={ctx.tree}/build/verified-root-{name}/hashes.bin']
+          subprocess.run(['./unixnu', 'build', 'userdata', '--os', 'macos-27', *objects], check=True)
+          PY
+
+      - name: upload userdata root image
+        if: inputs.os == 'macos' && inputs.ram == '8gb'
+        uses: actions/upload-artifact@v4
+        with:
+          name: userdata-macos-16k
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            ${{ steps.refs.outputs.work_dir }}/userdata/userdata-root.img
+            ${{ steps.refs.outputs.work_dir }}/userdata/userdata-root.json
+
       - name: installation seed backup
         if: always() && steps.refs.outputs.uses_seed == 'true' && hashFiles(format('{0}/runtime/data.dbr', steps.refs.outputs.work_dir)) != ''
         uses: actions/upload-artifact@v4
